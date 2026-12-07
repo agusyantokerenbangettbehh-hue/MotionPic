@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MotionPic - Buat foto mu menjadi live</title>
   <link rel="icon" href="assets/logo.svg">
+  <meta name="theme-color" content="#0a0a0f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -39,17 +43,26 @@
     <div class="container hero-isi">
 
       <div class="hero-teks">
-        <span class="badge">Foto Live &bull; Lebih Hidup dari Foto Biasa</span>
-        <h1>Buat foto mu menjadi <span class="merah">live</span></h1>
+        <span class="badge"><i class="dot"></i>Foto Live &bull; Lebih Hidup dari Foto Biasa</span>
+        <h1>Buat foto mu<br>menjadi <span class="merah">live</span></h1>
         <p>Ubah video biasa menjadi Foto Live dengan efek hidup yang memukau, mirip seperti Live Photo di iPhone.</p>
-        <a class="btn" href="#studio">&#9654; Mulai Sekarang</a>
-        <a class="btn garis" href="#fitur">Pelajari Lebih Lanjut</a>
+        <div class="hero-aksi">
+          <a class="btn" href="#studio">&#9654; Mulai Sekarang</a>
+          <a class="btn garis" href="#fitur">Pelajari Lebih Lanjut</a>
+        </div>
+        <ul class="hero-stat">
+          <li><b>100%</b> jalan di browser</li>
+          <li><b>3 rasio</b> 1:1, 9:16, 4:5</li>
+          <li><b>Android</b> Motion Photo</li>
+        </ul>
       </div>
 
       <div class="hero-gambar">
         <div class="foto">
-          <span class="label-live">Live Photo</span>
+          <i class="sudut a"></i><i class="sudut b"></i><i class="sudut c"></i><i class="sudut d"></i>
+          <span class="label-live"><i class="dot"></i>Live Photo</span>
           <a class="tombol-play" href="#studio">&#9654;</a>
+          <span class="kode-waktu">00:00:03</span>
         </div>
       </div>
 
@@ -59,27 +72,28 @@
   <!-- ===== FITUR ===== -->
   <section class="bagian" id="fitur">
     <div class="container">
+      <p class="eyebrow">Fitur</p>
       <h2 class="judul">Kenapa Pilih <span class="merah">MotionPic?</span></h2>
       <p class="sub">Karena kami memberikan pengalaman terbaik untuk menghidupkan foto kamu.</p>
 
       <div class="daftar-fitur">
         <div class="kartu">
-          <div class="ikon">&#9889;</div>
+          <div class="ikon">01</div>
           <h3>Proses Instan</h3>
           <p>Ubah foto dalam hitungan detik.</p>
         </div>
         <div class="kartu">
-          <div class="ikon">&#128444;</div>
+          <div class="ikon">02</div>
           <h3>Kualitas Tinggi</h3>
           <p>Hasil jernih dan natural.</p>
         </div>
         <div class="kartu">
-          <div class="ikon">&#128241;</div>
+          <div class="ikon">03</div>
           <h3>Support Semua Perangkat</h3>
           <p>Bisa digunakan di HP, Tablet, dan PC.</p>
         </div>
         <div class="kartu">
-          <div class="ikon">&#128274;</div>
+          <div class="ikon">04</div>
           <h3>Privasi Terjaga</h3>
           <p>Foto kamu aman, tidak disimpan.</p>
         </div>
@@ -90,8 +104,9 @@
   <!-- ===== STUDIO (alat pembuat foto live) ===== -->
   <section class="bagian" id="studio">
     <div class="container">
+      <p class="eyebrow">Studio</p>
       <h2 class="judul">Cara Pakai</h2>
-      <p class="sub">1. Pilih video &nbsp; 2. Atur bagian &nbsp; 3. Simpan</p>
+      <p class="sub"><span class="langkah">1</span> Pilih video <span class="langkah">2</span> Atur bagian <span class="langkah">3</span> Simpan</p>
 
       <label class="pilih" id="pick">
         <input type="file" id="file" accept="video/*">
@@ -110,7 +125,8 @@
         </div>
 
         <div class="studio-kanan">
-          <div class="tl"><div class="win" id="win"></div><div class="pin" id="pin"></div></div>
+          <p class="hint">Geser kotak merah untuk memilih bagian klip. Geser garis putih untuk memilih sampul.</p>
+          <div class="tl" id="tl"><canvas class="film" id="film"></canvas><div class="win" id="win"></div><div class="pin" id="pin"></div></div>
           <div class="tm"><span>0s</span><span id="tot"></span></div>
 
           <p>Mulai klip: <b id="vs"></b></p>
@@ -125,6 +141,18 @@
 
           <p>Frame sampul: <b id="cs"></b></p>
           <input type="range" id="cover" min="0" max="1" step="0.02" value="0.5">
+
+          <p>Rasio gambar:</p>
+          <div class="rasio" id="rasio">
+            <button type="button" class="on" data-r="0">Asli</button>
+            <button type="button" data-r="1">1:1</button>
+            <button type="button" data-r="0.5625">9:16</button>
+            <button type="button" data-r="0.8">4:5</button>
+          </div>
+          <div id="geser-box" class="hide">
+            <p>Geser posisi crop: <b id="gs"></b></p>
+            <input type="range" id="geser" min="0" max="100" step="1" value="50">
+          </div>
 
           <p><label><input type="checkbox" id="aud"> Pakai suara (terdengar saat proses simpan)</label></p>
 
@@ -144,6 +172,7 @@
   <!-- ===== PANEL ADMIN (hanya muncul untuk akun admin) ===== -->
   <section class="bagian" id="admin" style="display:none">
     <div class="container">
+      <p class="eyebrow">Admin</p>
       <h2 class="judul">Panel <span class="merah">Admin</span></h2>
       <p class="sub" id="info-role"></p>
 
@@ -185,6 +214,7 @@
   <!-- ===== FOOTER ===== -->
   <footer class="footer">
     <div class="container">
+      <div class="footer-besar" aria-hidden="true">Motion<span>Pic</span></div>
       <div class="footer-atas">
         <div class="logo">
           <img src="assets/logo.svg" width="40" height="40" alt="logo">
