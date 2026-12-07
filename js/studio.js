@@ -15,8 +15,11 @@
   var ditahan = false;
   var nomorSeek = 0;
   var timerRekam = null;
+  var rasio = 0;        // 0 = ukuran asli, selain itu lebar / tinggi (contoh 1, 0.5625, 0.8)
+  var geser = 0.5;      // posisi crop 0 - 1 pada sisi yang dipotong
+  var tokenStrip = 0;   // penanda agar filmstrip lama berhenti saat video diganti
   var daftarKontrol = [
-    'start', 'len', 'cover', 'aud', 'bm', 'bc', 'bv', 'nw'
+    'start', 'len', 'cover', 'geser', 'aud', 'bm', 'bc', 'bv', 'nw'
   ];
 
   function ambil(id) {
@@ -33,6 +36,9 @@
     daftarKontrol.forEach(function (id) {
       var el = ambil(id);
       if (el) el.disabled = !!nonaktif;
+    });
+    [].forEach.call(ambil('rasio').querySelectorAll('button'), function (tombol) {
+      tombol.disabled = !!nonaktif;
     });
   }
 
@@ -79,14 +85,52 @@
     return Math.min(durasiVideo, mulaiKlip() + fraksi * panjangKlip());
   }
 
-  function ukuranKanvas() {
-    var lebar = video.videoWidth;
-    var tinggi = video.videoHeight;
-    if (!lebar || !tinggi) return false;
+  // ===== Crop rasio =====
+  function rasioEfektif() {
+    if (rasio > 0) return rasio;
+    if (video.videoWidth && video.videoHeight) return video.videoWidth / video.videoHeight;
+    return 16 / 9;
+  }
 
-    var skala = Math.min(1, 1920 / Math.max(lebar, tinggi));
-    var targetLebar = Math.max(1, Math.round(lebar * skala));
-    var targetTinggi = Math.max(1, Math.round(tinggi * skala));
+  // Area video yang dipakai (dalam piksel video asli).
+  function areaCrop() {
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    if (!rasio || !vw || !vh) return { sx: 0, sy: 0, sw: vw, sh: vh };
+    if (vw / vh > rasio) {
+      var sw = Math.min(vw, Math.max(2, Math.round(vh * rasio)));
+      return { sx: Math.round((vw - sw) * geser), sy: 0, sw: sw, sh: vh };
+    }
+    var sh = Math.min(vh, Math.max(2, Math.round(vw / rasio)));
+    return { sx: 0, sy: Math.round((vh - sh) * geser), sw: vw, sh: sh };
+  }
+
+  function bisaGeser() {
+    if (!rasio || !video.videoWidth || !video.videoHeight) return false;
+    return Math.abs(video.videoWidth / video.videoHeight - rasio) > 0.01;
+  }
+
+  function aturBentukStage() {
+    var r = rasioEfektif();
+    var melebar = video.videoWidth / video.videoHeight > rasio;
+    var pos = Math.round(geser * 100) + '%';
+
+    kotak.style.aspectRatio = rasio > 0 ? String(rasio) : (video.videoWidth + ' / ' + video.videoHeight);
+    kotak.style.maxWidth = Math.min(100, 65 * r) + 'vh';
+    video.style.objectPosition = bisaGeser() ? (melebar ? pos + ' 50%' : '50% ' + pos) : '50% 50%';
+
+    ambil('geser-box').classList.toggle('hide', !bisaGeser());
+    var teks = geser < 0.34 ? (melebar ? 'kiri' : 'atas') : (geser > 0.66 ? (melebar ? 'kanan' : 'bawah') : 'tengah');
+    ambil('gs').textContent = teks;
+  }
+
+  function ukuranKanvas() {
+    var area = areaCrop();
+    if (!area.sw || !area.sh) return false;
+
+    var skala = Math.min(1, 1920 / Math.max(area.sw, area.sh));
+    var targetLebar = Math.max(1, Math.round(area.sw * skala));
+    var targetTinggi = Math.max(1, Math.round(area.sh * skala));
 
     if (kanvas.width !== targetLebar || kanvas.height !== targetTinggi) {
       kanvas.width = targetLebar;
@@ -98,7 +142,8 @@
   function gambarFrame() {
     if (video.readyState < 2 || !ukuranKanvas()) return false;
     try {
-      ctx.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+      var area = areaCrop();
+      ctx.drawImage(video, area.sx, area.sy, area.sw, area.sh, 0, 0, kanvas.width, kanvas.height);
       return true;
     } catch (err) {
       return false;
@@ -214,6 +259,10 @@
     kanvas.height = 1;
     kotak.style.aspectRatio = '16 / 9';
     kotak.style.maxWidth = '';
+    video.style.objectPosition = '';
+    geser = 0.5;
+    ambil('geser').value = '50';
+    tokenStrip++;
   }
 
   function pilihVideo(file) {
@@ -240,10 +289,11 @@
 
     durasiVideo = video.duration;
     ambil('tot').textContent = durasiVideo.toFixed(1) + 's';
-    kotak.style.aspectRatio = video.videoWidth + ' / ' + video.videoHeight;
-    kotak.style.maxWidth = Math.min(100, 65 * video.videoWidth / video.videoHeight) + 'vh';
+    aturBentukStage();
     ambil('pick').classList.add('hide');
     ambil('ed').classList.remove('hide');
+    tokenStrip++;
+    buatFilmstrip(tokenStrip);
     ambil('start').value = '0';
     ambil('cover').value = '0.5';
     terapkanMaks();
@@ -385,6 +435,10 @@
     video.pause();
 
     var stream = null;
+    var sumber = null;
+    var kanvasRekam = null;
+    var idGambar = 0;
+    var gambarAktif = false;
     var recorder = null;
     var potongan = [];
     var awal = mulaiKlip();
@@ -397,7 +451,10 @@
       timerRekam = null;
       video.pause();
       video.muted = true;
+      gambarAktif = false;
+      if (idGambar) cancelAnimationFrame(idGambar);
       if (stream) stream.getTracks().forEach(function (track) { track.stop(); });
+      if (sumber && sumber !== stream) sumber.getTracks().forEach(function (track) { track.stop(); });
       ambil('pgw').classList.add('hide');
       ambil('pg').style.width = '0%';
       sibuk = false;
@@ -408,9 +465,35 @@
     try {
       var idSeek = ++nomorSeek;
       await tungguSeek(awal, idSeek);
-      stream = capture.call(video);
-      if (!ambil('aud').checked && stream.getAudioTracks) {
-        stream.getAudioTracks().forEach(function (track) { track.stop(); });
+      sumber = capture.call(video);
+      if (!ambil('aud').checked && sumber.getAudioTracks) {
+        sumber.getAudioTracks().forEach(function (track) { track.stop(); });
+      }
+      if (rasio > 0) {
+        // Crop: gambar bagian video yang dipilih ke kanvas, lalu rekam kanvas itu.
+        var area = areaCrop();
+        var skala = Math.min(1, 1280 / Math.max(area.sw, area.sh));
+        var lebarRekam = Math.max(2, Math.round(area.sw * skala / 2) * 2);
+        var tinggiRekam = Math.max(2, Math.round(area.sh * skala / 2) * 2);
+        kanvasRekam = document.createElement('canvas');
+        kanvasRekam.width = lebarRekam;
+        kanvasRekam.height = tinggiRekam;
+        var ctxRekam = kanvasRekam.getContext('2d');
+        var gambarRekam = function () {
+          if (!gambarAktif) return;
+          try {
+            ctxRekam.drawImage(video, area.sx, area.sy, area.sw, area.sh, 0, 0, lebarRekam, tinggiRekam);
+          } catch (err) { /* frame belum siap, coba lagi di putaran berikutnya */ }
+          idGambar = requestAnimationFrame(gambarRekam);
+        };
+        gambarAktif = true;
+        gambarRekam();
+        stream = kanvasRekam.captureStream(30);
+        if (ambil('aud').checked) {
+          sumber.getAudioTracks().forEach(function (track) { stream.addTrack(track); });
+        }
+      } else {
+        stream = sumber;
       }
       video.muted = !ambil('aud').checked;
       recorder = new MediaRecorder(stream, { mimeType: mime });
@@ -571,6 +654,149 @@
       aturStatus(err.message, true);
     }
   });
+
+  // ===== Pilihan rasio =====
+  ambil('rasio').addEventListener('click', function (event) {
+    var tombol = event.target.closest ? event.target.closest('button') : null;
+    if (!tombol || tombol.disabled || sibuk) return;
+    rasio = parseFloat(tombol.getAttribute('data-r')) || 0;
+    geser = 0.5;
+    ambil('geser').value = '50';
+    [].forEach.call(ambil('rasio').querySelectorAll('button'), function (t) {
+      t.classList.toggle('on', t === tombol);
+    });
+    if (!durasiVideo) return;
+    aturBentukStage();
+    perbarui();
+  });
+
+  ambil('geser').addEventListener('input', function () {
+    geser = Math.min(1, Math.max(0, (parseFloat(this.value) || 0) / 100));
+    if (!durasiVideo) return;
+    aturBentukStage();
+    perbarui();
+  });
+
+  // ===== Filmstrip =====
+  function buatFilmstrip(id) {
+    var kv = ambil('film');
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var lebar = Math.max(240, Math.round((kv.clientWidth || 480) * dpr));
+    var tinggi = Math.max(32, Math.round((kv.clientHeight || 56) * dpr));
+    kv.width = lebar;
+    kv.height = tinggi;
+    var c = kv.getContext('2d');
+    c.fillStyle = '#333';
+    c.fillRect(0, 0, lebar, tinggi);
+
+    var jumlah = Math.max(4, Math.min(14, Math.round(lebar / (tinggi * 0.9))));
+    var lebarSlot = lebar / jumlah;
+    var kecil = document.createElement('video');
+    var urlIni = urlVideo;
+    kecil.muted = true;
+    kecil.playsInline = true;
+    kecil.preload = 'auto';
+    kecil.src = urlIni;
+
+    function masihAktif() {
+      return id === tokenStrip && urlVideo === urlIni;
+    }
+
+    function tungguSiap() {
+      return new Promise(function (resolve, reject) {
+        if (kecil.readyState >= 2) { resolve(); return; }
+        kecil.addEventListener('loadeddata', function () { resolve(); }, { once: true });
+        kecil.addEventListener('error', function () { reject(new Error('Filmstrip gagal dimuat.')); }, { once: true });
+      });
+    }
+
+    function lompat(waktu) {
+      return new Promise(function (resolve) {
+        var selesai = false;
+        var batas = setTimeout(akhir, 4000);
+        function akhir() {
+          if (selesai) return;
+          selesai = true;
+          clearTimeout(batas);
+          kecil.removeEventListener('seeked', akhir);
+          resolve();
+        }
+        kecil.addEventListener('seeked', akhir);
+        try { kecil.currentTime = waktu; } catch (err) { akhir(); }
+      });
+    }
+
+    (async function () {
+      try {
+        await tungguSiap();
+        for (var i = 0; i < jumlah; i++) {
+          if (!masihAktif()) break;
+          await lompat(Math.max(0, Math.min(durasiVideo - 0.05, (i + 0.5) / jumlah * durasiVideo)));
+          if (!masihAktif()) break;
+          var vw = kecil.videoWidth;
+          var vh = kecil.videoHeight;
+          if (!vw || !vh) continue;
+          var skala = Math.max(lebarSlot / vw, tinggi / vh);
+          var sw = lebarSlot / skala;
+          var sh = tinggi / skala;
+          c.drawImage(kecil, (vw - sw) / 2, (vh - sh) / 2, sw, sh, i * lebarSlot, 0, lebarSlot + 1, tinggi);
+        }
+      } catch (err) {
+        /* filmstrip hanya pelengkap, slider tetap bisa dipakai */
+      }
+      kecil.removeAttribute('src');
+      kecil.load();
+    })();
+  }
+
+  // Geser kotak merah (bagian klip) dan garis putih (sampul) langsung di filmstrip.
+  var garisWaktu = ambil('tl');
+  var tarik = null;
+
+  function waktuDariPosisi(x) {
+    var kotakWaktu = garisWaktu.getBoundingClientRect();
+    return Math.min(durasiVideo, Math.max(0, (x - kotakWaktu.left) / kotakWaktu.width * durasiVideo));
+  }
+
+  function pindahKlip(awal) {
+    var maksimum = Math.max(0, durasiVideo - panjangKlip());
+    ambil('start').value = String(Math.min(maksimum, Math.max(0, awal)));
+    perbarui();
+  }
+
+  function pindahSampul(waktu) {
+    var fraksi = (waktu - mulaiKlip()) / panjangKlip();
+    ambil('cover').value = String(Math.min(1, Math.max(0, fraksi)));
+    perbarui();
+  }
+
+  garisWaktu.addEventListener('pointerdown', function (event) {
+    if (!durasiVideo || sibuk) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    event.preventDefault();
+    var waktu = waktuDariPosisi(event.clientX);
+    if (event.target === ambil('pin')) {
+      tarik = { mode: 'pin' };
+    } else if (event.target === ambil('win')) {
+      tarik = { mode: 'klip', selisih: waktu - mulaiKlip() };
+    } else {
+      tarik = { mode: 'klip', selisih: panjangKlip() / 2 };
+      pindahKlip(waktu - tarik.selisih);
+    }
+    try { garisWaktu.setPointerCapture(event.pointerId); } catch (err) { /* tidak semua browser mendukung */ }
+  });
+
+  garisWaktu.addEventListener('pointermove', function (event) {
+    if (!tarik || sibuk) return;
+    var waktu = waktuDariPosisi(event.clientX);
+    if (tarik.mode === 'klip') pindahKlip(waktu - tarik.selisih);
+    else pindahSampul(waktu);
+  });
+
+  function selesaiTarik() { tarik = null; }
+  garisWaktu.addEventListener('pointerup', selesaiTarik);
+  garisWaktu.addEventListener('pointercancel', selesaiTarik);
+  garisWaktu.addEventListener('lostpointercapture', selesaiTarik);
 
   // auth.js memanggil fungsi ini saat admin mengubah batas durasi.
   window.terapkanMaks = terapkanMaks;
